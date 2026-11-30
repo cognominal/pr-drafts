@@ -1,0 +1,157 @@
+From 4b88bd53645d05ea4f1ccc11120609e22f04e4d1 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?St=C3=A9phane=20Payrard?= <cognominal@gmail.com>
+Date: Mon, 30 Nov 2026 06:46:26 +0100
+Subject: [PATCH] RakuAST: keep the tentative parse of a failed parse
+
+A caller that binds $*TENTATIVE-PARSE to an empty hash gets, at the
+first panic or sorry, the grammar rules still open on the call stack,
+outermost first, each with the children it had finished, and the
+furthest position the parse reached. Tools that read code as it is
+typed (editors, language servers, REPLs) mostly see code that does not
+parse yet; at the error, its parse tree up to there is on the stack.
+
+Without $*TENTATIVE-PARSE, the only cost is a dynamic variable lookup
+on each panic and sorry.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/Raku/Grammar.nqp          | 57 +++++++++++++++++++++++++++++++++++
+ t/02-rakudo/tentative-parse.t | 53 ++++++++++++++++++++++++++++++++
+ 2 files changed, 110 insertions(+)
+ create mode 100644 t/02-rakudo/tentative-parse.t
+
+diff --git a/src/Raku/Grammar.nqp b/src/Raku/Grammar.nqp
+index dcfe8f18e2..0d4f70d102 100644
+--- a/src/Raku/Grammar.nqp
++++ b/src/Raku/Grammar.nqp
+@@ -634,11 +634,68 @@ role Raku::Common {
+         self.typed-worry: 'X::Comp::AdHoc', payload => nqp::join('', @args)
+     }
+ 
++    # The tentative parse: what was parsed when the parse failed. A caller
++    # that binds the dynamic variable $*TENTATIVE-PARSE to an empty hash
++    # gets, at the first error, the grammar rules still open on the call
++    # stack, outermost first, each with the children it had finished:
++    #   pos    the furthest position the parse reached
++    #   nodes  a list of hashes: name (the rule), from (where it started),
++    #          children (a list of [name, Match]; '' for EXPR's terms)
++    # A rule's own cursor is the invocant of the frame it called, so its
++    # finished captures are in that cursor's capture stack. A method that
++    # makes no cursor of its own (FAILGOAL, typed-panic) is no node. A rule
++    # whose frame keeps no lexical self is missing from the nodes.
++    method keep-tentative-parse() {
++        my $keep := nqp::decont(nqp::getlexdyn('$*TENTATIVE-PARSE'));
++        return 0
++          if nqp::isnull($keep) || !nqp::ishash($keep) || nqp::existskey($keep, 'nodes');
++        my $nodes := nqp::list;
++        my $own   := self;               # the cursor of the frame below
++        my int $pos := self.'!highwater'();
++        $pos := self.pos if self.pos > $pos;
++        my $ctx := nqp::ctxcaller(nqp::ctx());
++        while nqp::isconcrete($ctx) {
++            my $pad := nqp::ctxlexpad($ctx);
++            if nqp::existskey($pad, 'self') {
++                my $invocant := nqp::atkey($pad, 'self');
++                if nqp::isconcrete($invocant) && nqp::istype($invocant, NQPMatch)
++                  && !nqp::eqaddr($invocant, $own) {
++                    my $children := nqp::list;
++                    my $cstack := nqp::getattr($own, NQPMatch, '$!cstack');
++                    if nqp::isconcrete($cstack) {
++                        for $cstack -> $child {
++                            my str $name := nqp::getattr_s($child, NQPMatch, '$!name');
++                            nqp::push($children, nqp::list($name, $child.MATCH))
++                              unless nqp::isnull_s($name) || $name eq '';
++                        }
++                    }
++                    for nqp::list('@termstack', ''), nqp::list('@opstack', 'infixish') -> $s {
++                        if nqp::existskey($pad, $s[0]) {
++                            for nqp::atkey($pad, $s[0]) -> $child {
++                                nqp::push($children, nqp::list($s[1], $child));
++                            }
++                        }
++                    }
++                    nqp::unshift($nodes, nqp::hash(
++                      'name', nqp::getcodename(nqp::ctxcode($ctx)),
++                      'from', $invocant.pos, 'children', $children));
++                    $own := $invocant;
++                }
++            }
++            $ctx := nqp::ctxcaller($ctx);
++        }
++        nqp::bindkey($keep, 'pos', $pos);
++        nqp::bindkey($keep, 'nodes', $nodes);
++        1
++    }
++
+     # All sorts of typed exception handling
+     method typed-panic($name, *%opts) {
++        self.keep-tentative-parse;
+         $*R.panic: self.build-exception($name, |%opts);
+     }
+     method typed-sorry($name, *%opts) {
++        self.keep-tentative-parse;
+ 
+         # Still allowing sorries
+         if $*SORRY_REMAINING-- {
+diff --git a/t/02-rakudo/tentative-parse.t b/t/02-rakudo/tentative-parse.t
+new file mode 100644
+index 0000000000..b40efaf753
+--- /dev/null
++++ b/t/02-rakudo/tentative-parse.t
+@@ -0,0 +1,53 @@
++use Test;
++use nqp;
++
++# The tentative parse: with $*TENTATIVE-PARSE bound to an empty hash, a
++# failed parse leaves in it the grammar rules that were open at the error,
++# each with the children it had finished.
++
++my Mu $grammar := nqp::getcomp('Raku').parsegrammar;
++plan :skip-all<the parse grammar keeps no tentative parse>
++  unless nqp::can($grammar, 'keep-tentative-parse');
++plan 9;
++
++# The tentative parse of $code as Raku data: pos, the names of the open
++# rules (outermost first), and the children of each as "name from..to".
++# Converted here: the VM hash would become a Raku Hash if passed around.
++sub tentative(Str:D $code --> Map:D) {
++    my Mu $keep := nqp::hash();
++    {
++        my $*TENTATIVE-PARSE := $keep;
++        try nqp::getcomp('Raku').compile($code, :target<parse>, :compunit_ok);
++    }
++    return Map.new unless nqp::existskey($keep, 'nodes');
++    my Mu $nodes := nqp::atkey($keep, 'nodes');
++    my @names;
++    my @children;
++    for ^nqp::elems($nodes) -> $i {
++        my Mu $node := nqp::atpos($nodes, $i);
++        @names.push: nqp::atkey($node, 'name');
++        my Mu $kids := nqp::atkey($node, 'children');
++        @children.push: (^nqp::elems($kids)).map(-> $j {
++            my Mu $kid := nqp::atpos($kids, $j);
++            my str $name = nqp::atpos($kid, 0);
++            my Mu $m := nqp::atpos($kid, 1);
++            "$name {$m.from}..{$m.to}"
++        }).List;
++    }
++    Map.new: (:pos(nqp::atkey($keep, 'pos')), :@names, :@children)
++}
++
++my %t = tentative('my $a = 1; $a = (');
++is %t<names>.head, 'comp-unit', 'the outermost rule';
++is %t<names>.tail, 'circumfix:sym<( )>', 'the innermost: the open parenthesis';
++my $expr = %t<names>.first('EXPR', :k);
++ok $expr.defined, 'the open assignment';
++ok %t<children>[$expr].grep(' 11..13'), 'its finished term: $a';
++ok %t<children>[$expr].grep(/^ 'infixish '/), 'its finished operator';
++is %t<pos>, 'my $a = 1; $a = ('.chars, 'the parse reached the end';
++
++%t = tentative('my $a; $a = 1 +* 2; say 3');
++ok %t<pos> < 'my $a; $a = 1 +* 2; say 3'.chars, 'an error in the middle';
++ok %t<names>.grep('statementlist'), 'still gives the open rules';
++
++nok tentative('say 42').elems, 'a parse that succeeds leaves it empty';
+-- 
+2.56.1
+

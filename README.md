@@ -1,6 +1,6 @@
 # Issues and PRs
 
-Upstream PRs and issues, and issues in my own repos. Five series: the MoarVM crash investigation (below), [tuios hover help](#tuios-hover-help-newhelp), [rak: irak feedback](#rak-irak-feedback-before-submission), [rak: atuin](#rak-atuin-history-and-search-in-irak), and [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks) (at the end).
+Upstream PRs and issues, and issues in my own repos. Six series: the MoarVM crash investigation (below), [tuios hover help](#tuios-hover-help-newhelp), [rak: irak feedback](#rak-irak-feedback-before-submission), [rak: atuin](#rak-atuin-history-and-search-in-irak), [rakudo: tentative parse](#rakudo-the-tentative-parse-of-a-failed-parse), and [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks) (at the end).
 
 An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue linked here on GitHub. When one changed, it shows a desktop notice and starts a Claude agent in the tuios session `pr-drafts`, which updates this page, commits, pushes and leaves a summary in the tuios Inbox. A systemd user timer runs it: [`tools/systemd/`](tools/systemd/), installed with `systemctl --user link` on both files, then `systemctl --user enable --now pr-drafts-watch.timer`.
 
@@ -10,6 +10,7 @@ An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue
 - [tuios: hover help](#tuios-hover-help-newhelp)
 - [rak: irak feedback](#rak-irak-feedback-before-submission)
 - [rak: atuin](#rak-atuin-history-and-search-in-irak)
+- [rakudo: tentative parse](#rakudo-the-tentative-parse-of-a-failed-parse)
 - [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks)
 
 ## Contents
@@ -38,6 +39,8 @@ An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue
   - [R2 Terminal::LineEditor: an `&on-finish` callback, and a timeout on terminal queries](#r2-terminallineeditor-an-on-finish-callback-and-a-timeout-on-terminal-queries)
 - [rak: atuin history and search in irak](#rak-atuin-history-and-search-in-irak)
   - [A1 Terminal::LineEditor: stop the input parser without blocking in read](#a1-terminallineeditor-stop-the-input-parser-without-blocking-in-read)
+- [rakudo: the tentative parse of a failed parse](#rakudo-the-tentative-parse-of-a-failed-parse)
+  - [P1 RakuAST grammar: keep the tentative parse of a failed parse](#p1-rakuast-grammar-keep-the-tentative-parse-of-a-failed-parse)
 - [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks)
   - [O1 The OSC 133 marks on a user message leave the command empty](#o1-the-osc-133-marks-on-a-user-message-leave-the-command-empty)
   - [O2 Put the user message between the OSC 133 B and C marks](#o2-put-the-user-message-between-the-osc-133-b-and-c-marks)
@@ -353,6 +356,30 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
   - In rak, all 14 irak tests pass, including `032-irak-atuin-search.t`, and `Ctrl-R` works with the real atuin.
 - **Caveat:** stock 0.0.23 loses keys that arrive in the same chunk as a cursor-position answer. That quirk is not in this PR's scope, and a real terminal sends the answer and the keys separately.
 - **Submit:** `gh pr create -R japhb/Terminal-LineEditor --head cognominal:parser-stop --title "Stop the input parser without blocking in read" --body-file terminal-lineeditor/pr-parser-stop.md`
+
+---
+
+# rakudo: the tentative parse of a failed parse
+
+**Trigger:** in irak, the help palette (Alt-h) suggests the help section for the syntax under the cursor, from the cursor path. While a line is typed it rarely parses, and a failed parse gave no tree. I asked whether the unfinished parse tree could be kept and used, also for errors in the middle of the input. It can: at the error, the open rules are on the call stack. rak keeps them in `src/Rak/Grammar.nqp` (ADR 0013 on branch `rak`, commit 962492cc7d); P1 proposes the same hook upstream.
+
+**Claude session:** `a3bd1783-74b6-4080-8710-232c3c6794c8`. Resume it with `cd ~/.local/share/tuios/worktrees/cognominal---rak/rak && claude --resume a3bd1783-74b6-4080-8710-232c3c6794c8`; transcript in `~/.claude/projects/-home-cog--local-share-tuios-worktrees-cognominal---rak-rak/a3bd1783-74b6-4080-8710-232c3c6794c8.jsonl`.
+
+| # | Repo | Kind | Topic | Status |
+|---|---|---|---|---|
+| P1 | rakudo | PR | tentative parse | tested |
+
+### P1 RakuAST grammar: keep the tentative parse of a failed parse
+
+- **Status:** tested, unsubmitted.
+- **Branch:** `tentative-parse` in `~/git/rakudo---rakudo` (a worktree of `~/git/cognominal---rak`), 1 commit (4b88bd5364) on `upstream/main` 7373516532 (rakudo/rakudo). Not pushed anywhere yet.
+- **Patch:** [`rakudo/0001-RakuAST-keep-the-tentative-parse-of-a-failed-parse.patch`](rakudo/0001-RakuAST-keep-the-tentative-parse-of-a-failed-parse.patch)
+- **PR body:** [`rakudo/pr-tentative-parse.md`](rakudo/pr-tentative-parse.md)
+- **What:** `src/Raku/Grammar.nqp` gains `keep-tentative-parse`, called from `typed-panic` and `typed-sorry`. When a caller binds `$*TENTATIVE-PARSE` to an empty hash, the first error leaves in it `pos` (the high-water mark) and `nodes`: the rules open on the call stack, outermost first, each with its name, start and finished children. It works for an error anywhere, not only at the end of the input. New test `t/02-rakudo/tentative-parse.t`.
+- **Depends on:** nothing. rak carries the same method in `src/Rak/Grammar.nqp` meanwhile.
+- **Tested:** the new test (9 tests) passes with and without `RAKUDO_RAKUAST=1`; upstream main now parses with `Raku::Grammar` by default. `make test` passes (601 files, 11193 tests). In rak, `make rak-test` passes, apart from the 4 known TODOs.
+- **Limits:** it reads NQP internals (`$!cstack`, `$!name`, lexical `self`, EXPR's `@termstack`/`@opstack`); a rule whose `self` the optimizer lowered is missing from the nodes.
+- **To submit:** push `tentative-parse` to a fork of rakudo/rakudo, open a PR against `main` with the body above.
 
 ---
 
