@@ -1,6 +1,6 @@
 # Issues and PRs
 
-Upstream PRs and issues, and issues in my own repos. Six series: the MoarVM crash investigation (below), [tuios hover help](#tuios-hover-help-newhelp), [rak: irak feedback](#rak-irak-feedback-before-submission), [rak: atuin](#rak-atuin-history-and-search-in-irak), [rakudo: tentative parse](#rakudo-the-tentative-parse-of-a-failed-parse), and [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks) (at the end).
+Upstream PRs and issues, and issues in my own repos. Seven series: the MoarVM crash investigation (below), [tuios hover help](#tuios-hover-help-newhelp), [rak: irak feedback](#rak-irak-feedback-before-submission), [rak: atuin](#rak-atuin-history-and-search-in-irak), [rakudo: tentative parse](#rakudo-the-tentative-parse-of-a-failed-parse), [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks), and [mutsu: native attributes](#mutsu-new-and-native-typed-attributes) (at the end).
 
 An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue linked here on GitHub. When one changed, it shows a desktop notice and starts a Claude agent in the tuios session `pr-drafts`, which updates this page, commits, pushes and leaves a summary in the tuios Inbox. A systemd user timer runs it: [`tools/systemd/`](tools/systemd/), installed with `systemctl --user link` on both files, then `systemctl --user enable --now pr-drafts-watch.timer`.
 
@@ -12,6 +12,7 @@ An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue
 - [rak: atuin](#rak-atuin-history-and-search-in-irak)
 - [rakudo: tentative parse](#rakudo-the-tentative-parse-of-a-failed-parse)
 - [oh-my-pi: OSC 133 marks](#oh-my-pi-osc-133-marks)
+- [mutsu: native attributes](#mutsu-new-and-native-typed-attributes)
 
 ## Contents
 
@@ -45,6 +46,9 @@ An hourly check, [`tools/watch.sh`](tools/watch.sh), looks at every PR and issue
   - [O1 The OSC 133 marks on a user message leave the command empty](#o1-the-osc-133-marks-on-a-user-message-leave-the-command-empty)
   - [O2 Put the user message between the OSC 133 B and C marks](#o2-put-the-user-message-between-the-osc-133-b-and-c-marks)
   - [O3 Relay browser tests fail wherever Chromium can launch](#o3-relay-browser-tests-fail-wherever-chromium-can-launch)
+- [mutsu: `.new` and native-typed attributes](#mutsu-new-and-native-typed-attributes)
+  - [M1 Issue: `.new` stores a wrongly typed value in a native-typed attribute](#m1-issue-new-stores-a-wrongly-typed-value-in-a-native-typed-attribute)
+  - [M2 fix: .new unboxes into native-typed attributes](#m2-fix-new-unboxes-into-native-typed-attributes)
 
 # MoarVM crash investigation: issues and PRs
 
@@ -432,3 +436,36 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
 - **Checked:** rebuilt the extension with `bun run gen:relay-extension`: no change. The extension ID Chromium assigns matches `unpackedExtensionId`.
 - **Depends on:** nothing. Not caused by O2: same failures on its base commit.
 - **Submit:** `gh issue create -R can1357/oh-my-pi --title "Relay browser tests fail wherever Chromium can launch, since the native-host refactor" --body-file oh-my-pi/issue-browser-relay-tests.md` (drop the title line from the body first).
+
+---
+
+# mutsu: `.new` and native-typed attributes
+
+**Trigger:** while adding rak's sigil attributes to mrak (rak on mutsu, `cognominal/mrak`), a probe showed that `class B { has int $.x }; B.new(x => "no").x` gives `"no"` in mutsu, where rakudo dies. Only construction skipped native unboxing; method stores, defaults, variables and parameters already checked it.
+
+**Claude session:** `9c5b54fb-83e0-4bc3-b060-3210f95409a7`. Resume it with `cd ~/.local/share/tuios/worktrees/cognominal---mrak/mrak && claude --resume 9c5b54fb-83e0-4bc3-b060-3210f95409a7`; transcript in `~/.claude/projects/-home-cog--local-share-tuios-worktrees-cognominal---mrak-mrak/9c5b54fb-83e0-4bc3-b060-3210f95409a7.jsonl`.
+
+| # | Repo | Kind | Topic | Status |
+|---|---|---|---|---|
+| M1 | mutsu | issue | native attrs | drafted |
+| M2 | mutsu | PR | fixes M1 | tested |
+
+### M1 Issue: `.new` stores a wrongly typed value in a native-typed attribute
+
+- **Status:** drafted, unfiled.
+- **Body:** [`mutsu/issue-native-attr-ctor-unbox.md`](mutsu/issue-native-attr-ctor-unbox.md)
+- **What:** a named argument to `.new` lands unchecked in a native attribute: a `Str` in an `int`, 300 in an `int8`, `True`, a bigint, a type object or `Nil`. The issue has a rakudo/mutsu table, the root cause in `constructor_named_attrs.rs`, `constructor_assignment.rs` and `check_attr_store_type`, and two notes: the error-class difference left as is (`X::TypeCheck::Assignment` vs rakudo's `X::AdHoc`) and the unchecked `BUILD(:$!x)` binding, a separate bug.
+- **Labels:** `todo:ticket`, `lane:core`.
+- **Depends on:** nothing.
+- **To submit:** file on tokuhirom/mutsu with the body above, then put its number into M2's `Closes #NNNN`.
+
+### M2 fix: .new unboxes into native-typed attributes
+
+- **Status:** tested, unsubmitted.
+- **Branch:** `fix/native-int-attr-rejects-str` in `~/git/tokuhirom---mutsu` (a worktree of the mrak repo), 1 commit (`2cb1698c9d`) on `upstream/main` `c02cc9eea6` (tokuhirom/mutsu). Not pushed anywhere yet.
+- **Patch:** [`mutsu/0001-fix-.new-unboxes-into-native-typed-attributes.patch`](mutsu/0001-fix-.new-unboxes-into-native-typed-attributes.patch)
+- **PR body:** [`mutsu/pr-fix-native-int-attr-rejects-str.md`](mutsu/pr-fix-native-int-attr-rejects-str.md)
+- **What:** both constructor paths pass a value meant for a native `$` attribute through `check_attr_store_type`, which now also refuses a type object or `Nil` with rakudo's `Cannot unbox a type object (Int) to int.` (new `native_types::native_unbox_target`). New test `t/oo/attribute/attribute-construction-unbox.t`, news entry `news/2026-12/native-attribute-construction-unbox.md`.
+- **Depends on:** M1 (for the issue number in `Closes`).
+- **Tested:** the new test (13) passes on mutsu and rakudo. `scripts/dev gate` (quick profile), focused on `t/oo/attribute` and the 21 whitelisted `S12-attributes`, `S12-construction` and `S02-types/native*` roast files: pass (`gate-20261201-042109-v03f`). A first run focused on the whole `S12-attributes` folder flagged `trusts.t`, which is not whitelisted (a listed non-goal) and fails tests 4-9 the same way without the fix.
+- **To submit:** push the branch to a fork, open a PR against `main` with the body above, enable auto-merge (merge, not squash).

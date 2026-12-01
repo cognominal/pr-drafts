@@ -1,0 +1,232 @@
+From 2cb1698c9d6abdcc396f934fd0c6aea4c4a84680 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?St=C3=A9phane=20Payrard?= <cognominal@gmail.com>
+Date: Tue, 1 Dec 2026 04:24:26 +0100
+Subject: [PATCH] fix: .new unboxes into native-typed attributes
+
+A named argument to .new was stored as given in a native attribute
+(has int $.x, str, num, sized and unsigned kinds): B.new(x => "no").x
+was "no", an int8 kept 300, True stayed True, and a type object or Nil
+sat in the native slot. Both constructor paths now run the value through
+check_attr_store_type, as every other attribute store does, so an int8
+wraps, an enum unboxes to its value and a mismatched value dies.
+
+check_attr_store_type also refuses a type object or Nil for a native
+attribute with rakudo's "Cannot unbox a type object (Int) to int.",
+which fixes $b.x = Int and $!x = Nil after construction too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../native-attribute-construction-unbox.md    | 19 +++++++++
+ src/native_types.rs                           | 14 +++++++
+ src/runtime/constructor_assignment.rs         | 12 ++++++
+ src/runtime/constructor_named_attrs.rs        | 41 ++++++++++++-------
+ src/runtime/methods_mut_rw_attr.rs            | 14 +++++++
+ t/oo/attribute/attribute-construction-unbox.t | 41 +++++++++++++++++++
+ 6 files changed, 126 insertions(+), 15 deletions(-)
+ create mode 100644 news/2026-12/native-attribute-construction-unbox.md
+ create mode 100644 t/oo/attribute/attribute-construction-unbox.t
+
+diff --git a/news/2026-12/native-attribute-construction-unbox.md b/news/2026-12/native-attribute-construction-unbox.md
+new file mode 100644
+index 0000000000..172500d504
+--- /dev/null
++++ b/news/2026-12/native-attribute-construction-unbox.md
+@@ -0,0 +1,19 @@
++# `.new` unboxes into native-typed attributes
++
++A named argument to `.new` now goes into a native attribute (`has int $.x`,
++`has str $.s`, `has num $.n`, the sized and unsigned kinds) the way every
++other store into it does. Before, the constructor stored the argument as
++given: `B.new(x => "no").x` was `"no"` for an `int` attribute, an `int8`
++kept 300, and a type object or `Nil` sat in a native slot.
++
++Now an `int8` wraps (300 becomes 44), `True` becomes 1, a `Str` for an
++`int` dies, and so does a bigint too wide for it. A type object or `Nil`
++dies with rakudo's `Cannot unbox a type object (Int) to int.`, both in the
++constructor and in a later `$!x = Int` / `$b.x = Nil`. The fast native
++constructor and the full one (with a `TWEAK`) share the check
++`check_attr_store_type` already made for every other attribute store.
++
++One difference remains: a value of the wrong kind dies with
++`X::TypeCheck::Assignment` (`expected int but got Str ("no")`), as a
++native variable already does, where rakudo throws an `X::AdHoc`
++`This type cannot unbox to a native integer: P6opaque, Str`.
+diff --git a/src/native_types.rs b/src/native_types.rs
+index 5d93d3d699..e8be50c22e 100644
+--- a/src/native_types.rs
++++ b/src/native_types.rs
+@@ -190,6 +190,20 @@ pub(crate) fn native_family(name: &str) -> Option<&'static str> {
+     }
+ }
+ 
++/// What rakudo says a type object cannot be unboxed to when it is stored in a
++/// native `name` container: `int`, `an unsigned int`, `a num` or `a str`
++/// (`has uint8 $.x; .new(x => Int)` dies "Cannot unbox a type object (Int)
++/// to an unsigned int."). `None` for a boxed type.
++// Cost: O(1).
++pub(crate) fn native_unbox_target(name: &str) -> Option<&'static str> {
++    Some(match native_family(name)? {
++        "uint" => "an unsigned int",
++        "num" => "a num",
++        "str" => "a str",
++        _ => "int",
++    })
++}
++
+ /// The value an unwritten slot of a native container holds: `0` for the
+ /// integer families, `0e0` for `num`, `""` for `str` (`my int16 @a; @a[3] = 5`
+ /// leaves `0 0 0 5`). `None` for a boxed type, whose hole is its type object.
+diff --git a/src/runtime/constructor_assignment.rs b/src/runtime/constructor_assignment.rs
+index dd36f75957..a4cb68bc1e 100644
+--- a/src/runtime/constructor_assignment.rs
++++ b/src/runtime/constructor_assignment.rs
+@@ -172,6 +172,18 @@ impl Interpreter {
+                 coerced
+             }
+         };
++        // A native-typed attribute unboxes the provided value as any store
++        // into it does, like the native constructor path
++        // (`Nil` included, which it does not reset).
++        let coerced = if sigil == '$'
++            && attr_type_constraint
++                .as_deref()
++                .is_some_and(|tc| Self::native_scalar_default(tc).is_some())
++        {
++            self.check_attr_store_type(class_key, key, '$', coerced)?
++        } else {
++            coerced
++        };
+         // Assigning `Nil` to a scalar attribute resets it to its declared
+         // type's default (`has T $.value` built with `value => Nil` holds
+         // `Any`/`Int`, not `Nil`), as the native constructor path does.
+diff --git a/src/runtime/constructor_named_attrs.rs b/src/runtime/constructor_named_attrs.rs
+index 4bfa3c9dfa..6a298974fb 100644
+--- a/src/runtime/constructor_named_attrs.rs
++++ b/src/runtime/constructor_named_attrs.rs
+@@ -92,25 +92,36 @@ impl Interpreter {
+                         };
+                     }
+                     _ => {
+-                        // Raku: assigning `Nil` to a scalar container resets it
+-                        // to the container's declared type default, exactly
+-                        // like `has $.x = Nil` and plain `$x = Nil` do — not
+-                        // the provided `Nil` itself. Seed it here so the check
+-                        // below (and the stored value) sees that default, not
+-                        // a value that could spuriously fail the type check.
+-                        let seeded = val.is_nil().then(|| {
++                        // A native-typed attribute (`int`/`num`/`str`) unboxes
++                        // the provided value as any store into it does: a
++                        // `uint8` wraps, `True` becomes 1, and a `Str` for an
++                        // `int`, a type object or `Nil` dies.
++                        let val = if let Some(c) = type_constraints.get(key)
++                            && Self::native_scalar_default(c).is_some()
++                        {
++                            match self.check_attr_store_type(cn_resolved, key, '$', val.clone()) {
++                                Ok(unboxed) => unboxed,
++                                Err(error) => return Some(Err(error)),
++                            }
++                        } else if val.is_nil() {
++                            // Raku: assigning `Nil` to a scalar container resets it
++                            // to the container's declared type default, exactly
++                            // like `has $.x = Nil` and plain `$x = Nil` do — not
++                            // the provided `Nil` itself. Seed it here so the check
++                            // below (and the stored value) sees that default, not
++                            // a value that could spuriously fail the type check.
+                             self.attr_store_nil_default(cn_resolved, key, '$', val.clone())
+-                        });
+-                        let val = seeded.as_ref().unwrap_or(&val);
++                        } else {
++                            val.clone()
++                        };
++                        let val = &val;
+                         // A provided value that does not already match its
+                         // attribute's type constraint needs the interpreter
+                         // (coercion or a proper X::TypeCheck::Assignment) — fall
+-                        // through. Native-typed attributes (`int`/`num`/`str`)
+-                        // are exempt: the interpreter stores the provided value
+-                        // as-is without coercing or type-checking it, so we do
+-                        // the same and never fall through on them. Coercion-typed
+-                        // attributes (`Int()`) are also exempt — their provided
+-                        // value is coerced in the final pass below, not checked.
++                        // through. Native-typed attributes were checked above.
++                        // Coercion-typed attributes (`Int()`) are exempt — their
++                        // provided value is coerced in the final pass below,
++                        // not checked.
+                         if let Some(c) = type_constraints.get(key)
+                             && Self::native_scalar_default(c).is_none()
+                             && !Self::is_native_coercion_ctor_constraint(c)
+diff --git a/src/runtime/methods_mut_rw_attr.rs b/src/runtime/methods_mut_rw_attr.rs
+index bae4c161ee..eb9dd44897 100644
+--- a/src/runtime/methods_mut_rw_attr.rs
++++ b/src/runtime/methods_mut_rw_attr.rs
+@@ -111,6 +111,20 @@ impl Interpreter {
+         // The declared `:D` / `:U` smiley is part of the constraint a store
+         // enforces. `Nil` resets the attribute, which a `:D` one cannot hold.
+         let type_constraint = self.attribute_reported_constraint(class_name, attr, &type_constraint);
++        // A native attribute holds a value, never a type object: `Int` passes
++        // `type_matches_value` for an `int`, but rakudo refuses to unbox it,
++        // and `Nil` does not reset it either (`Cannot unbox a type object
++        // (Nil) to int.`).
++        if let Some(what) = crate::native_types::native_unbox_target(&type_constraint) {
++            let unboxed = if value.is_nil() {
++                &Value::package(Symbol::intern("Nil"))
++            } else {
++                &value
++            };
++            if let Some(error) = crate::runtime::box_native::unbox_type_object_error(unboxed, what) {
++                return Err(error);
++            }
++        }
+         if value.is_nil() {
+             // `is default(...)` is what `Nil` resets to; only without one is the
+             // reset to the (undefined) type object refused.
+diff --git a/t/oo/attribute/attribute-construction-unbox.t b/t/oo/attribute/attribute-construction-unbox.t
+new file mode 100644
+index 0000000000..0af8ba82c6
+--- /dev/null
++++ b/t/oo/attribute/attribute-construction-unbox.t
+@@ -0,0 +1,41 @@
++use Test;
++
++# A named argument to `.new` lands in a native-typed attribute as any store
++# into it does: it is unboxed, so a narrow int wraps, an enum gives its
++# value, and a value of the wrong kind, a type object or `Nil` dies. mutsu
++# used to store the argument as given (`has int $.x; B.new(x => "no").x`
++# was "no").
++
++plan 13;
++
++class I   { has int   $.x }
++class I8  { has int8  $.x }
++class U8  { has uint8 $.x }
++class N   { has num   $.x }
++class S   { has str   $.x }
++class D   { has int   $.x = 5 }
++class T   { has int   $.x; submethod TWEAK { } }
++
++is I.new(x => 7).x, 7, 'an Int is stored';
++is I.new(x => True).x, 1, 'an enum unboxes to its value';
++is I8.new(x => 300).x, 44, 'an int8 wraps';
++is S.new(x => 's').x, 's', 'a Str is stored';
++is N.new(x => 1e0).x, 1e0, 'a Num is stored';
++
++dies-ok { I.new(x => 'no') }, 'a Str does not go into an int';
++dies-ok { S.new(x => 3) }, 'an Int does not go into a str';
++dies-ok { N.new(x => 3) }, 'an Int does not go into a num';
++dies-ok { T.new(x => 'no') }, 'nor with a TWEAK (the full constructor)';
++
++throws-like { I.new(x => Int) }, Exception,
++    message => 'Cannot unbox a type object (Int) to int.',
++    'a type object does not go into an int';
++throws-like { U8.new(x => Int) }, Exception,
++    message => 'Cannot unbox a type object (Int) to an unsigned int.',
++    'nor into a uint8';
++throws-like { D.new(x => Nil) }, Exception,
++    message => 'Cannot unbox a type object (Nil) to int.',
++    'Nil does not reset a native attribute';
++throws-like { I.new(x => 2**70) }, Exception,
++    message => /'71 bit wide bigint'/,
++    'a bigint does not fit an int';
+-- 
+2.56.1
+
