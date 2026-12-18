@@ -376,7 +376,7 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
 ### P1 RakuAST grammar: keep the tentative parse of a failed parse
 
 - **Status:** tested, unsubmitted.
-- **Branch:** `tentative-parse` in `~/git/rakudo---rakudo` (a worktree of `~/git/cognominal---rak`), 1 commit (4b88bd5364) on `upstream/main` 7373516532 (rakudo/rakudo). Not pushed anywhere yet.
+- **Branch:** `tentative-parse` in `~/wt/cognominal---rak/tentative-parse` (a worktree of `~/git/cognominal---rak`; tuios session `cognominal---rak-tentative-parse`), 1 commit (4b88bd5364) on `upstream/main` 7373516532 (rakudo/rakudo). Not pushed anywhere yet.
 - **Patch:** [`rakudo/0001-RakuAST-keep-the-tentative-parse-of-a-failed-parse.patch`](rakudo/0001-RakuAST-keep-the-tentative-parse-of-a-failed-parse.patch)
 - **PR body:** [`rakudo/pr-tentative-parse.md`](rakudo/pr-tentative-parse.md)
 - **What:** `src/Raku/Grammar.nqp` gains `keep-tentative-parse`, called from `typed-panic` and `typed-sorry`. When a caller binds `$*TENTATIVE-PARSE` to an empty hash, the first error leaves in it `pos` (the high-water mark) and `nodes`: the rules open on the call stack, outermost first, each with its name, start and finished children. It works for an error anywhere, not only at the end of the input. New test `t/02-rakudo/tentative-parse.t`.
@@ -462,7 +462,7 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
 ### M2 fix: .new unboxes into native-typed attributes
 
 - **Status:** tested, unsubmitted.
-- **Branch:** `fix/native-int-attr-rejects-str` in `~/git/tokuhirom---mutsu` (a worktree of the mrak repo), 1 commit (`2cb1698c9d`) on `upstream/main` `c02cc9eea6` (tokuhirom/mutsu). Not pushed anywhere yet.
+- **Branch:** `fix/native-int-attr-rejects-str` in `~/wt/cognominal---mrak/fix-native-int-attr-rejects-str` (a worktree of the mrak repo; tuios session `cognominal---mrak-fix-native-int-attr-rejects-str`), 1 commit (`3c206b83ab`) on `upstream/main` `4c4b6378dc` (tokuhirom/mutsu). Not pushed anywhere yet.
 - **Patch:** [`mutsu/0001-fix-.new-unboxes-into-native-typed-attributes.patch`](mutsu/0001-fix-.new-unboxes-into-native-typed-attributes.patch)
 - **PR body:** [`mutsu/pr-fix-native-int-attr-rejects-str.md`](mutsu/pr-fix-native-int-attr-rejects-str.md)
 - **What:** both constructor paths pass a value meant for a native `$` attribute through `check_attr_store_type`, which now also refuses a type object or `Nil` with rakudo's `Cannot unbox a type object (Int) to int.` (new `native_types::native_unbox_target`). New test `t/oo/attribute/attribute-construction-unbox.t`, news entry `news/2026-12/native-attribute-construction-unbox.md`.
