@@ -181,7 +181,7 @@ Sessions are local Claude Code sessions (no web link). The full IDs and resume c
 
 # tuios: hover help (newhelp)
 
-Status as of 2026-11-28. **Approved; rebased locally, waiting for your force-push.** On 2026-11-28 Gaurav [approved the fixes](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7235618158) and will land the four together once they are rebased onto main. The same day the stack was rebased onto main b89f70f10 (T1 143388466, T2 1e3c870ff, T3 eb50cb44d, T4 ada55101d), the semicolon help strings were split, and everything was retested; the patches here are regenerated. Not pushed yet: the force-push to `fork` needs your approval, then post [`tuios/note-2448-rebased-2.md`](tuios/note-2448-rebased-2.md) on #2448. Manual test config: [`tuios/manual-test.toml`](tuios/manual-test.toml). Earlier: Gaurav reviewed the whole stack on #2448 and asked for three fixes (see T4 below); he will land the four together once they are in. All three are fixed and tested. The review was answered in [a comment on #2448](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7174953557). The stack was then rebased onto main 3fd531be4 (T1 a28c8d4d2, T2 4731e93d5, T3 b13e1f2cf, T4 2e8171ba9) and the ceiling commit dropped, since main now has room for the stack. It was retested, force-pushed to [cognominal/tuios](https://github.com/cognominal/tuios), and the four PRs were marked ready for review, with [a note on #2448](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7175431671): [#2445](https://github.com/Gaurav-Gosain/tuios/pull/2445), [#2446](https://github.com/Gaurav-Gosain/tuios/pull/2446), [#2447](https://github.com/Gaurav-Gosain/tuios/pull/2447), [#2448](https://github.com/Gaurav-Gosain/tuios/pull/2448). Each targets `main`, so T2–T4 also show the commits of the PRs under them. The patches here are regenerated from the rebased stack.
+Status as of 2026-12-19. **Accepted: all four landed on main, with your authorship.** On 2026-12-19 Gaurav [closed the stack](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7863202820) after landing it himself: a1e556b42 (T1), 57c96b3cd (T2), 1ac4cd63e (T3), 5e8d869ec (T4). GitHub shows the PRs as closed, not merged, because he rebased and committed them on main; our 2026-11-28 rebase (T1 143388466 … T4 ada55101d) was never force-pushed and [`tuios/note-2448-rebased-2.md`](tuios/note-2448-rebased-2.md) was never posted, and neither is needed now. He changed three things on the way: 7b180eede splits the semicolon help strings, 083ffe28c drops the inline comments (a new repo rule, enforced by a test), and b8e019bf2 gives hover help **no default key**, since built-in prefix+h took the key from users who had bound it; the action can be bound by name, is in the palette, and the dock `?` control turns it on. Manual test config: [`tuios/manual-test.toml`](tuios/manual-test.toml). Earlier: Gaurav reviewed the whole stack on #2448 and asked for three fixes (see T4 below); he will land the four together once they are in. All three are fixed and tested. The review was answered in [a comment on #2448](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7174953557). The stack was then rebased onto main 3fd531be4 (T1 a28c8d4d2, T2 4731e93d5, T3 b13e1f2cf, T4 2e8171ba9) and the ceiling commit dropped, since main now has room for the stack. It was retested, force-pushed to [cognominal/tuios](https://github.com/cognominal/tuios), and the four PRs were marked ready for review, with [a note on #2448](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7175431671): [#2445](https://github.com/Gaurav-Gosain/tuios/pull/2445), [#2446](https://github.com/Gaurav-Gosain/tuios/pull/2446), [#2447](https://github.com/Gaurav-Gosain/tuios/pull/2447), [#2448](https://github.com/Gaurav-Gosain/tuios/pull/2448). Each targets `main`, so T2–T4 also show the commits of the PRs under them. The patches here are regenerated from the rebased stack.
 
 **Trigger:** my own feature work on tuios: bringing Gaurav-Gosain/tuios#1859 (help mode) up to date.
 
@@ -196,11 +196,11 @@ A stacked series that redoes Gaurav-Gosain/tuios#1859 (help mode) on current mai
 | T3 | aside for leader menu | #2447 | T2 |
 | T4 | `?` control on the dock | #2448 | T3 |
 
-All four are ready for review. After the rebase the stack fits under the 50,000,000-byte ceiling, so T1 no longer raises it (that was your decision of 2026-11-20). Branches are `feat/newhelp-N-<topic>`.
+All four are accepted (landed on main 2026-12-19). After the rebase the stack fits under the 50,000,000-byte ceiling, so T1 no longer raises it (that was your decision of 2026-11-20). Branches are `feat/newhelp-N-<topic>`.
 
 ### T1 Hover help explains the dock and the desktop
 
-- **Status:** submitted as a draft, [Gaurav-Gosain/tuios#2445](https://github.com/Gaurav-Gosain/tuios/pull/2445) (2026-11-24), branch `feat/newhelp-1-engine` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
+- **Status:** **accepted** 2026-12-19, landed on main as a1e556b42 and the PR closed ([comment](https://github.com/Gaurav-Gosain/tuios/pull/2445#issuecomment-7863203417)); earlier: submitted as a draft, [Gaurav-Gosain/tuios#2445](https://github.com/Gaurav-Gosain/tuios/pull/2445) (2026-11-24), branch `feat/newhelp-1-engine` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
 - **Activity:** 2026-11-24, I commented that the four PRs are drafts so people can look at them before they go stale, and that they are smaller than my earlier attempt (#1859) to fit Gaurav's directives. No review yet. Only the GitGuardian check runs on T1–T4; it passes.
 - **Commit:** 143388466 on origin/main b89f70f10 (rebased 2026-11-28, local only until pushed; before: a28c8d4d2 on 3fd531be4, rebased 2026-11-25; before: the ceiling commit 7d91c76e4, then a49e8b84f, on 4c12ece99)
 - **Patch:** [`tuios/0001-feat-hover-help-explains-the-dock-and-the-desktop.patch`](tuios/0001-feat-hover-help-explains-the-dock-and-the-desktop.patch)
@@ -215,11 +215,11 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
   - the unit tests of config, input, app and cmd/tuios pass
   - `TestIdleCostStaysLow` passes
   - size against main 3fd531be4: +102,400 B on linux/amd64, +107,008 B on windows/amd64 (49,955,840 B, 44,160 B under the 50,000,000 B ceiling)
-- **Next:** wait for review; the maintainer lands it with the `full-suite` label.
+- **Next:** nothing; landed.
 
 ### T2 Hover help explains the rail and the panes
 
-- **Status:** submitted as a draft, [Gaurav-Gosain/tuios#2446](https://github.com/Gaurav-Gosain/tuios/pull/2446) (2026-11-24), branch `feat/newhelp-2-rail-panes` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
+- **Status:** **accepted** 2026-12-19, landed on main as 57c96b3cd and the PR closed ([comment](https://github.com/Gaurav-Gosain/tuios/pull/2446#issuecomment-7863204035)); earlier: submitted as a draft, [Gaurav-Gosain/tuios#2446](https://github.com/Gaurav-Gosain/tuios/pull/2446) (2026-11-24), branch `feat/newhelp-2-rail-panes` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
 - **Commit:** 1e3c870ff on T1 143388466 (before: 4731e93d5)
 - **Patch:** [`tuios/0002-feat-hover-help-explains-the-rail-and-the-panes.patch`](tuios/0002-feat-hover-help-explains-the-rail-and-the-panes.patch)
 - **PR body:** [`tuios/pr2-rail-panes.md`](tuios/pr2-rail-panes.md)
@@ -232,11 +232,11 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
   - `TestIdleCostStaysLow` passes
   - size against T1: +32,768 B on linux/amd64, +27,648 B on windows/amd64, 16,512 B under the ceiling
   - 2026-11-21: fixed after your manual test. A rail section's explainer covered the rest of the rail; it now goes beside the rail. The rail test checks it, and fails on the old build
-- **Next:** wait for review, after #2445.
+- **Next:** nothing; landed.
 
 ### T3 Hover help stands aside for the leader menu
 
-- **Status:** submitted as a draft, [Gaurav-Gosain/tuios#2447](https://github.com/Gaurav-Gosain/tuios/pull/2447) (2026-11-24), branch `feat/newhelp-3-leader` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
+- **Status:** **accepted** 2026-12-19, landed on main as 1ac4cd63e and the PR closed ([comment](https://github.com/Gaurav-Gosain/tuios/pull/2447#issuecomment-7863204676)); earlier: submitted as a draft, [Gaurav-Gosain/tuios#2447](https://github.com/Gaurav-Gosain/tuios/pull/2447) (2026-11-24), branch `feat/newhelp-3-leader` pushed to `cognominal/tuios`; rebased and force-pushed 2026-11-25, marked ready for review the same day
 - **Commit:** eb50cb44d on T2 1e3c870ff (before: b13e1f2cf)
 - **Patch:** [`tuios/0003-feat-hover-help-stands-aside-for-the-leader-menu.patch`](tuios/0003-feat-hover-help-stands-aside-for-the-leader-menu.patch)
 - **PR body:** [`tuios/pr3-leader.md`](tuios/pr3-leader.md)
@@ -246,11 +246,11 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
   - `just check --changed` green
   - `TestIdleCostStaysLow` passes, renders=0
   - size: +0 B on all three targets
-- **Next:** wait for review, after #2446.
+- **Next:** nothing; landed.
 
 ### T4 An opt-in ? control on the dock
 
-- **Status:** submitted as a draft, [Gaurav-Gosain/tuios#2448](https://github.com/Gaurav-Gosain/tuios/pull/2448) (2026-11-24), branch `feat/newhelp-4-dock-control` pushed to `cognominal/tuios`; changes requested 2026-11-25, fixed, rebased and force-pushed the same day, review answered, all four marked ready; approved 2026-11-28 pending a rebase onto new main
+- **Status:** **accepted** 2026-12-19, landed on main as 5e8d869ec and the PR closed; earlier: submitted as a draft, [Gaurav-Gosain/tuios#2448](https://github.com/Gaurav-Gosain/tuios/pull/2448) (2026-11-24), branch `feat/newhelp-4-dock-control` pushed to `cognominal/tuios`; changes requested 2026-11-25, fixed, rebased and force-pushed the same day, review answered, all four marked ready; approved 2026-11-28 pending a rebase onto new main
 - **Activity:** 2026-11-25, Gaurav [reviewed the whole stack](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7160295455) here. He likes the direction and will land the four together once three things are fixed. He placed all three in T1's commit ee501bdbe, but the third is in T2's code:
   1. `internal/app/render_dock.go:556-562`: CPU and RAM hover hits are off by the 2-column `MarginRight` of `sysInfoStyle` (each part is measured with the margin, the joined segment carries it once). Measure the parts without the margin.
   2. `internal/config/help_actions.go:24-31` with `internal/input/handler.go:441-445`: the default help keys shadow tuios keys, since `hoverHelpKey` runs first. With hover help on, shift+up/down/pgup/pgdown stop scrolling in terminal mode, shift+left/right stop word moves in copy mode, and the rail's reorder keys likely go too. Skip the help keys in copy mode and rail focus, or pick unbound defaults; he would like the reachability test to check cross-section shadowing.
@@ -283,7 +283,8 @@ All four are ready for review. After the rebase the stack fits under the 50,000,
   - `just check --changed` green (`fix` reports one `SplitSeq` hint in `hover_help_test.go`, not a failure)
   - size at the head against main: linux/amd64 +135,168, darwin/arm64 +116,384, windows/amd64 +137,216; main's ceiling is now 60,000,000
   - builds need `GOTMPDIR=~/.cache/gotmp` on this machine: `/tmp` is a nearly full tmpfs and the linker fails with "disk quota exceeded"
-- **Next:** force-push the four branches to `fork` (cognominal/tuios), post [`tuios/note-2448-rebased-2.md`](tuios/note-2448-rebased-2.md) on #2448, then Gaurav lands them.
+- **Landed (2026-12-19):** Gaurav [closed the stack](https://github.com/Gaurav-Gosain/tuios/pull/2448#issuecomment-7863202820) with the four commits on main (a1e556b42, 57c96b3cd, 1ac4cd63e, 5e8d869ec) plus his follow-ups 7b180eede (semicolons), 083ffe28c (no inline comments) and b8e019bf2 (no default hover help key).
+- **Next:** nothing; landed. The force-push and the second rebase note are moot. Optionally delete the `feat/newhelp-*` branches on cognominal/tuios and remove the `newhelp` worktree.
 
 ---
 
